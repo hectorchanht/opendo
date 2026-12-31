@@ -40,14 +40,16 @@
   };
 
   var UI = {
-    en: { toggle: '繁中', record: 'I did it: record my deed', recorded: 'Recorded today', copied: 'Copied. Fill in the […] parts, then send it yourself.',
+    en: { toggle: '繁中', record: 'I did it: record my deed', recorded: 'Recorded today', lit: 'Recorded. Its point is lit in your record below.', copied: 'Copied. Fill in the […] parts, then send it yourself.',
       copyFailed: 'Your browser did not copy it. Select the message above and copy it by hand.',
       saveFailed: 'We could not save this deed. Allow site storage in your browser, then record it again.',
-      count: function (n) { return n + (n === 1 ? ' deed' : ' deeds') + ' recorded on this device.'; } },
-    zh: { toggle: 'EN', record: '我做到了：記錄這件事', recorded: '今天已記錄', copied: '已複製。填好［…］後，親自傳送。',
+      count: function (n) { return n + (n === 1 ? ' deed' : ' deeds') + ' recorded on this device.'; },
+      times: function (n) { return n ? n === 1 ? 'Once' : n + ' times' : 'Not yet'; } },
+    zh: { toggle: 'EN', record: '我做到了：記錄這件事', recorded: '今天已記錄', lit: '已記錄。下方「你的記錄」已亮起這一點。', copied: '已複製。填好［…］後，親自傳送。',
       copyFailed: '瀏覽器未能複製。請選取上面的訊息，自行複製。',
       saveFailed: '未能儲存。請在瀏覽器允許網站儲存資料，然後再記錄一次。',
-      count: function (n) { return '此裝置已記錄 ' + n + ' 件好事。'; } }
+      count: function (n) { return '此裝置已記錄 ' + n + ' 件好事。'; },
+      times: function (n) { return n ? n + ' 次' : '未做'; } }
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -127,6 +129,14 @@
       b.querySelector('span').textContent = DEEDS[b.dataset.deed][lang].title;
       b.setAttribute('aria-pressed', String(b.dataset.deed === id));
     });
+    // Show-back: a point is lit by the record alone. Before templates existed, every deed was `teach`.
+    $('deedMap').querySelectorAll('[data-point]').forEach(function (li) {
+      var point = li.dataset.point;
+      var n = log.filter(function (d) { return d.id === point; }).length + (point === 'teach' ? earlierCount() : 0);
+      li.dataset.lit = String(n > 0);
+      li.querySelector('b').textContent = DEEDS[point][lang].title;
+      li.querySelector('small').textContent = ui.times(n);
+    });
     var date = new Intl.DateTimeFormat(lang === 'zh' ? 'zh-HK' : 'en', { month: 'short', day: 'numeric' });
     $('deedLog').replaceChildren.apply($('deedLog'), log.slice(-5).reverse().map(function (d) {
       var li = document.createElement('li');
@@ -142,6 +152,10 @@
   Object.keys(DEEDS).forEach(function (deedId, i) {
     var item = i ? $('deedList').appendChild(row.cloneNode(true)) : row;
     item.firstElementChild.dataset.deed = deedId;
+    var point = document.createElement('li');
+    point.dataset.point = deedId;
+    point.innerHTML = '<i aria-hidden="true"></i><span><b></b> <small></small></span>';
+    $('deedMap').appendChild(point);
   });
 
   $('deedList').addEventListener('click', function (event) {
@@ -165,7 +179,7 @@
     if (log.some(function (d) { return d.day === day && d.id === id; })) return render(); // recorded in another tab
     log.push({ day: day, id: id, who: who.trim() });
     var saved = write('opendo-log', JSON.stringify(log));
-    note = saved ? '' : 'saveFailed';
+    note = saved ? 'lit' : 'saveFailed';
     if (saved) { saveToday(); track('deed_record'); }
     render();
   });

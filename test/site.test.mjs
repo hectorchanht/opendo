@@ -94,6 +94,51 @@ test('an adopted template is personalised, recorded and listed beside Deed of th
   assert.match(await page.deed(), /<b>Ada<\/b>/, "today's deed is kept without the URL");
 });
 
+test('show-back: recording a deed lights its point, and only its point, and it stays lit', async (t) => {
+  const page = await visit(t);
+  const points = () => page.$$eval('#deedMap li', (els) => els.map((e) => [e.dataset.point, e.dataset.lit, e.innerText.replace(/\s+/g, ' ')]));
+  const lit = async () => (await points()).filter(([, on]) => on === 'true').map(([id]) => id);
+  const deeds = await page.$$eval('[data-deed]', (els) => els.map((e) => e.dataset.deed));
+  assert.deepEqual((await points()).map(([id]) => id), deeds, 'one point for each deed');
+  assert.deepEqual(await lit(), []);
+  await page.click('[data-deed="thank"]');
+  assert.deepEqual(await lit(), [], 'choosing a deed is not doing it');
+  await page.click('#deedBtn');
+  assert.deepEqual(await lit(), ['thank']);
+  assert.match(await page.locator('#deedNote').innerText(), /point is lit/);
+  const fill = (id) => page.locator(`[data-point="${id}"] i`).evaluate((e) => { e.getAnimations().forEach((a) => a.finish()); return getComputedStyle(e).backgroundColor; });
+  assert.notEqual(await fill('thank'), await fill('teach'), 'a lit point looks different');
+  await page.goto(base + '/');
+  assert.deepEqual(await lit(), ['thank']);
+  assert.match((await points()).find(([id]) => id === 'thank')[2], /Once/);
+  assert.match((await points()).find(([id]) => id === 'teach')[2], /Not yet/);
+  assert.deepEqual(page.errors, []);
+});
+
+test('show-back: points count every recorded deed, with the ones kept before templates under teach', async (t) => {
+  const store = {
+    'opendo-deeds': '2',
+    'opendo-log': JSON.stringify([{ day: '2026-12-29', id: 'teach', who: '' }, { day: '2026-12-30', id: 'fix', who: '' }, { day: '2026-12-30', id: 'gone', who: '' }]),
+  };
+  const page = await visit(t, '/', { store });
+  assert.match(await page.locator('[data-point="teach"]').innerText(), /3 times/);
+  assert.match(await page.locator('[data-point="fix"]').innerText(), /Once/);
+  assert.equal(await page.locator('#deedMap [data-lit="true"]').count(), 2);
+  assert.match(await page.count(), /^4 deeds /);
+});
+
+test('the name stays on the device: no request carries it', async (t) => {
+  const page = await visit(t, '/', { init: () => { navigator.sendBeacon = undefined; } }); // fetch, so the body can be read
+  const sent = [];
+  page.on('request', (r) => sent.push(r.url() + (r.postData() || '')));
+  await page.fill('#deedWho', 'Adalovelace');
+  await page.click('#deedBtn');
+  await page.evaluate(() => window.DA.flush());
+  await page.waitForTimeout(300);
+  assert.ok(sent.some((s) => s.includes('deed_record')), 'the event itself is sent');
+  assert.deepEqual(sent.filter((s) => s.includes('Adalovelace')), []);
+});
+
 test('the prepared message is copied with the name in it', async (t) => {
   const page = await visit(t, '/?deed=thank', { init: () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (s) => { window.copied = s; } } });
@@ -149,6 +194,7 @@ test('blocked storage: the page works and never claims a deed was recorded', asy
   await page.click('[data-deed="make"]');
   await page.click('#deedBtn');
   assert.match(await page.locator('#deedNote').innerText(), /could not save/i);
+  assert.equal(await page.locator('#deedMap [data-lit="true"]').count(), 0, 'an unsaved deed lights nothing');
   assert.equal(await page.count(), '');
   assert.equal(await page.isDisabled('#deedBtn'), false);
   assert.deepEqual(page.errors, []);
