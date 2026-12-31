@@ -7,7 +7,9 @@
     "/",
     "/404",
     "/dawn-chrome.json",
+    "/deeds.js",
     "/favicon.svg",
-    "/og.png"
+    "/og.png",
+    "/sitemap.xml"
   ]
 }
