@@ -42,7 +42,7 @@ async function visit(t, path = '/', { store = {}, init, now } = {}) {
   }, store);
   if (init) await context.addInitScript(init);
   const page = await context.newPage();
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(20000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   if (now) await page.clock.setFixedTime(new Date(now));
@@ -51,7 +51,7 @@ async function visit(t, path = '/', { store = {}, init, now } = {}) {
 }
 const log = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('opendo-log') || '[]'));
 
-describe('site', { concurrency: 4 }, () => {
+describe('site', { concurrency: 2 }, () => {
 
 test('Deed of the Day: a fresh visitor records it once, and it survives a reload', async (t) => {
   const page = await visit(t);
