@@ -1,0 +1,9 @@
+{
+  "name": "opendo",
+  "private": true,
+  "description": "Dependencies of the Pages Functions in functions/api. The page itself has no build.",
+  "type": "module",
+  "dependencies": {
+    "@dawn-studio/auth": "https://github.com/hectorchanht/dawn-auth/releases/download/v0.6.1/dawn-studio-auth-0.6.1.tgz"
+  }
+}

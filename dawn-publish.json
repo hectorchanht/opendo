@@ -1,6 +1,8 @@
 {
   "host": "opendo.dawnstudio.app",
-  "functions": [],
+  "functions": [
+    "/api/*"
+  ],
   "private": [],
   "public": {}
 }
