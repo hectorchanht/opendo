@@ -1,5 +1,6 @@
-// OpenDo deeds: the template canon, today's deed, the record on this device, and the language switch.
-// Add a template: one entry in DEEDS. {who} is the personal part; `any` stands in while it is empty.
+// OpenDo deeds: the template canon, today's deed, the record (on this device, and on the account once signed in),
+// and the language switch.
+// Add a template: one entry in DEEDS, and its id in functions/api/[[path]].js. {who} is the personal part; `any` stands in while it is empty.
 // `msg` is a ready message to copy, for deeds that go to a person. `[…]` is the part only the visitor can write.
 (function () {
   'use strict';
@@ -44,12 +45,26 @@
       copyFailed: 'Your browser did not copy it. Select the message above and copy it by hand.',
       saveFailed: 'We could not save this deed. Allow site storage in your browser, then record it again.',
       count: function (n) { return n + (n === 1 ? ' deed' : ' deeds') + ' recorded on this device.'; },
-      times: function (n) { return n ? n === 1 ? 'Once' : n + ' times' : 'Not yet'; } },
+      times: function (n) { return n ? n === 1 ? 'Once' : n + ' times' : 'Not yet'; },
+      countAccount: function (n, earlier) { return n + (n === 1 ? ' deed' : ' deeds') + ' on your account.' + (earlier ? ' ' + earlier + ' earlier, counted on this device only.' : ''); },
+      sentTo: function (email) { return 'We sent a code to ' + email + '. Type it here, or open the link in that email on this device.'; },
+      signedInAs: function (email) { return 'Signed in as ' + email + '. Your deeds are on your account. The names you type stay on this device.'; },
+      signedIn: 'Signed in. The deeds from this device are on your account.', signedOut: 'Signed out. This device keeps the deeds you recorded on it.',
+      errors: { 'invalid-email': 'This email address does not look right. Check it and try again.', 'rate-limited': 'Too many tries. Wait 10 minutes, then try again.',
+        'invalid': 'Type the 6 digits from the email.', 'invalid-code': 'That code did not work. Check it, or ask for a new one.', 'too-many-attempts': 'That code no longer works. Ask for a new one.',
+        'invalid-token': 'This sign-in link has expired or was used already. Ask for a new one below.', other: 'We could not reach your account. Your deeds are safe on this device. Try again soon.' } },
     zh: { toggle: 'EN', record: '我做到了：記錄這件事', recorded: '今天已記錄', lit: '已記錄。下方「你的記錄」已亮起這一點。', copied: '已複製。填好［…］後，親自傳送。',
       copyFailed: '瀏覽器未能複製。請選取上面的訊息，自行複製。',
       saveFailed: '未能儲存。請在瀏覽器允許網站儲存資料，然後再記錄一次。',
       count: function (n) { return '此裝置已記錄 ' + n + ' 件好事。'; },
-      times: function (n) { return n ? n + ' 次' : '未做'; } }
+      times: function (n) { return n ? n + ' 次' : '未做'; },
+      countAccount: function (n, earlier) { return '帳戶已記錄 ' + n + ' 件好事。' + (earlier ? '另有較早的 ' + earlier + ' 件，只計於此裝置。' : ''); },
+      sentTo: function (email) { return '驗證碼已寄往 ' + email + '。請在此輸入，或在此裝置開啟電郵內的連結。'; },
+      signedInAs: function (email) { return '已登入：' + email + '。你的行動記錄存於帳戶，你輸入的名字只留在此裝置。'; },
+      signedIn: '已登入。此裝置的記錄已加入你的帳戶。', signedOut: '已登出。此裝置仍保留在此記錄的行動。',
+      errors: { 'invalid-email': '電郵地址似乎有誤，請檢查後再試。', 'rate-limited': '嘗試次數過多，請於 10 分鐘後再試。',
+        'invalid': '請輸入電郵內的 6 位數字。', 'invalid-code': '驗證碼不正確。請再檢查，或索取新的驗證碼。', 'too-many-attempts': '此驗證碼已失效，請索取新的驗證碼。',
+        'invalid-token': '此登入連結已過期或已使用，請在下方索取新的連結。', other: '暫時未能連接你的帳戶。你的記錄仍安全存於此裝置，請稍後再試。' } }
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -72,6 +87,19 @@
   function earlierCount() { var n = Number(read('opendo-deeds')); return Number.isSafeInteger(n) && n > 0 ? n : 0; }
 
   var lang = 'en', day, id, who, note = '';
+  // The account owns the signed-in record. It is held in memory only, so nothing of it is left behind on a shared device.
+  // `ready` is false while sign-in is not switched on, or cannot be reached: the page then works from the device alone.
+  var ready = false, account = null, mailedTo = '', accountNote = '';
+
+  function key(d) { return d.day + ' ' + d.id; }
+  // The deeds to show. Signed in: the account's, with the name from this device, and those not sent yet.
+  function record() {
+    var log = readLog();
+    if (!account) return log;
+    var shown = new Map(account.deeds.filter(function (d) { return has(d.id); }).map(function (d) { return [key(d), d]; }));
+    log.forEach(function (d) { if (!d.acct || (d.acct === account.id && shown.has(key(d)))) shown.set(key(d), d); });
+    return Array.from(shown.values()).sort(function (a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : 0; });
+  }
   var english = new Map();
 
   function load() {
@@ -104,7 +132,7 @@
   }
 
   function render() {
-    var ui = UI[lang], t = DEEDS[id][lang], log = readLog(), total = earlierCount() + log.length;
+    var ui = UI[lang], t = DEEDS[id][lang], log = record(), earlier = earlierCount(), total = earlier + log.length;
     var done = log.some(function (d) { return d.day === day && d.id === id; });
 
     document.documentElement.lang = lang === 'zh' ? 'zh-Hant-HK' : 'en';
@@ -123,7 +151,7 @@
     $('deedBtn').textContent = done ? ui.recorded : ui.record;
     $('deedBtn').disabled = done;
     $('deedNote').textContent = note ? ui[note] : '';
-    $('deedCount').textContent = total ? ui.count(total) : '';
+    $('deedCount').textContent = !total ? '' : account ? ui.countAccount(log.length, earlier) : ui.count(total);
 
     document.querySelectorAll('[data-deed]').forEach(function (b) {
       b.querySelector('span').textContent = DEEDS[b.dataset.deed][lang].title;
@@ -132,7 +160,7 @@
     // Show-back: a point is lit by the record alone. Before templates existed, every deed was `teach`.
     $('deedMap').querySelectorAll('[data-point]').forEach(function (li) {
       var point = li.dataset.point;
-      var n = log.filter(function (d) { return d.id === point; }).length + (point === 'teach' ? earlierCount() : 0);
+      var n = log.filter(function (d) { return d.id === point; }).length + (point === 'teach' ? earlier : 0);
       li.dataset.lit = String(n > 0);
       li.querySelector('b').textContent = DEEDS[point][lang].title;
       li.querySelector('small').textContent = ui.times(n);
@@ -143,7 +171,64 @@
       li.textContent = date.format(new Date(d.day + 'T12:00:00')) + (lang === 'zh' ? '：' : ': ') + sentence(d.id, String(d.who || ''));
       return li;
     }));
+
+    document.querySelectorAll('[data-account]').forEach(function (el) { el.hidden = (el.dataset.account === 'on') !== ready; });
+    $('deviceOnly').hidden = !!account;
+    $('linkForm').hidden = !!account || !!mailedTo;
+    $('codeForm').hidden = !!account || !mailedTo;
+    $('signedIn').hidden = !account;
+    $('sentTo').textContent = mailedTo ? ui.sentTo(mailedTo) : '';
+    $('signedInAs').textContent = account ? ui.signedInAs(account.email) : '';
+    $('accountNote').textContent = accountNote && (ui[accountNote] || ui.errors[accountNote] || ui.errors.other);
   }
+
+  function api(path, body) {
+    var options = body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+    return fetch('/api/' + path, options).then(function (res) {
+      return res.json().then(function (data) { if (!res.ok) throw data.err; return data; });
+    });
+  }
+  function adopt(data) {
+    ready = data.ready;
+    account = data.user && { id: data.user.id, email: data.user.email, deeds: data.deeds };
+    render();
+  }
+  // Send the deeds this device has not handed to an account yet. Each is marked with the account that took it, so the
+  // next person to sign in here does not get it too. A failed send stays unmarked and goes next time.
+  function send() {
+    var part = readLog().filter(function (d) { return !d.acct; }).slice(0, 500).map(function (d) { return { day: d.day, id: d.id }; });
+    if (!account || !part.length) return;
+    return api('record', { deeds: part }).then(function (data) {
+      var kept = new Set(data.deeds.map(key)), log = readLog(), marked = 0;
+      log.forEach(function (d) { if (!d.acct && kept.has(key(d))) { d.acct = data.user.id; marked++; } });
+      var saved = marked && write('opendo-log', JSON.stringify(log));
+      adopt(data);
+      if (saved) return send();
+    });
+  }
+  function pull() { return api('record').then(adopt).then(send); }
+
+  // One account call at a time, so a sign-out never overtakes a merge.
+  var queue = Promise.resolve();
+  function enqueue(step) { var done = queue.then(step); queue = done.catch(function () {}); return done; }
+  function quietly(step) { enqueue(step).catch(function () {}); }
+  function tell(step, ok) {
+    return enqueue(step).then(function () { accountNote = ok || ''; }, function (err) { accountNote = typeof err === 'string' ? err : 'other'; });
+  }
+  // A button that waits is off, with a spinner in it, until the answer is back.
+  function submit(button, step, ok) {
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    accountNote = '';
+    render();
+    tell(step, ok).then(function () {
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+      render();
+      if (!$('codeForm').hidden) $('code').focus();
+    });
+  }
+  function enter() { mailedTo = ''; $('code').value = ''; return pull(); }
 
   // A page left open past midnight moves to the new day before it does anything else.
   function rollover() { if (dayKey() === day) return false; load(); render(); return true; }
@@ -176,12 +261,13 @@
   $('deedBtn').addEventListener('click', function () {
     if (rollover()) return;
     var log = readLog();
-    if (log.some(function (d) { return d.day === day && d.id === id; })) return render(); // recorded in another tab
+    if (record().some(function (d) { return d.day === day && d.id === id; })) return render(); // recorded in another tab
     log.push({ day: day, id: id, who: who.trim() });
     var saved = write('opendo-log', JSON.stringify(log));
     note = saved ? 'lit' : 'saveFailed';
     if (saved) { saveToday(); track('deed_record'); }
     render();
+    if (saved && account) quietly(send);
   });
   $('deedCopy').addEventListener('click', function () {
     var show = function (key) { return function () { note = key; render(); }; };
@@ -195,9 +281,34 @@
   });
   window.addEventListener('popstate', function () { load(); saveToday(); render(); });
   window.addEventListener('storage', render);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) rollover(); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    rollover();
+    if (ready) quietly(pull); // deeds from another device
+  });
 
+  $('linkForm').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var email = $('email').value.trim();
+    submit($('linkBtn'), function () { return api('auth/link', { email: email, lang: document.documentElement.lang }).then(function () { mailedTo = email; }); });
+  });
+  $('codeForm').addEventListener('submit', function (event) {
+    event.preventDefault();
+    submit($('codeBtn'), function () { return api('auth/code', { email: mailedTo, code: $('code').value.trim() }).then(enter); }, 'signedIn');
+  });
+  $('otherEmail').addEventListener('click', function () { mailedTo = accountNote = ''; render(); $('email').focus(); });
+  $('signOut').addEventListener('click', function () {
+    submit(this, function () { return api('auth/logout', {}).then(function () { account = null; }); }, 'signedOut');
+  });
+
+  // The emailed link opens this page with a one-time token: out of the address bar first, then used.
+  var here = new URL(location.href), token = here.searchParams.get('token');
+  here.searchParams.delete('token');
   load();
-  history.replaceState({ deed: id }, ''); // Back to a plain URL returns to the deed it showed
+  history.replaceState({ deed: id }, '', here); // Back to a plain URL returns to the deed it showed
   render();
+  if (!token) return quietly(pull); // no answer: the page works from the device
+  tell(function () { return api('auth/verify', { token: token }).then(enter); }, 'signedIn').then(function () {
+    return enqueue(pull).catch(function () {});
+  }).then(function () { render(); $('account').scrollIntoView(); });
 })();

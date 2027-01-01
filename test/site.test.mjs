@@ -1,54 +1,10 @@
 // Real-browser tests for the seams a visitor depends on. BASE_URL=https://… runs them on a live site.
 // The local server serves only what _routes.json allows, so a site file missing from the allowlist is red here too.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import http from 'node:http';
-import { after, before, describe, test } from 'node:test';
-import { chromium } from 'playwright-core';
+import { describe, test } from 'node:test';
+import { DEED_IDS } from '../functions/api/[[path]].js';
+import { base, visit } from './browser.mjs';
 
-const root = new URL('../', import.meta.url);
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', xml: 'application/xml', png: 'image/png' };
-let base = process.env.BASE_URL?.replace(/\/$/, '');
-let server, browser;
-
-before(async () => {
-  if (!base) {
-    const { exclude } = JSON.parse(await readFile(new URL('_routes.json', root), 'utf8'));
-    server = http.createServer(async (req, res) => {
-      const { pathname } = new URL(req.url, 'http://x');
-      if (!exclude.includes(pathname)) return res.writeHead(404).end('not on the allowlist');
-      const file = pathname === '/' ? 'index.html' : pathname.slice(1);
-      try {
-        const body = await readFile(new URL(file, root));
-        res.writeHead(200, { 'content-type': TYPES[file.split('.').pop()] || 'text/plain' }).end(body);
-      } catch { res.writeHead(404).end(); }
-    });
-    await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-    base = `http://127.0.0.1:${server.address().port}`;
-  }
-  browser = await chromium.launch({ channel: 'chrome' });
-});
-after(async () => { await browser?.close(); server?.close(); });
-
-/** A fresh visitor on a 320 px phone. Analytics is blocked so tests never send events. */
-async function visit(t, path = '/', { store = {}, init, now } = {}) {
-  const context = await browser.newContext({ viewport: { width: 320, height: 640 } });
-  t.after(() => context.close());
-  await context.route(/posthog\.com/, (r) => r.abort());
-  await context.addInitScript((s) => {
-    if (sessionStorage.getItem('seeded')) return;
-    sessionStorage.setItem('seeded', '1');
-    for (const k in s) localStorage.setItem(k, s[k]);
-  }, store);
-  if (init) await context.addInitScript(init);
-  const page = await context.newPage();
-  page.setDefaultTimeout(20000);
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  if (now) await page.clock.setFixedTime(new Date(now));
-  await page.goto(base + path);
-  return Object.assign(page, { errors, deed: () => page.locator('#deed').innerText(), count: () => page.locator('#deedCount').innerText() });
-}
 const log = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('opendo-log') || '[]'));
 
 describe('site', { concurrency: 2 }, () => {
@@ -229,6 +185,11 @@ test('sitemap lists the home page', async () => {
   const res = await fetch(base + '/sitemap.xml');
   assert.equal(res.status, 200);
   assert.match(await res.text(), /<loc>https:\/\/opendo\.dawnstudio\.app\/<\/loc>/);
+});
+
+test('the API knows every deed on the page', async (t) => {
+  const page = await visit(t);
+  assert.deepEqual(await page.$$eval('[data-deed]', (els) => els.map((e) => e.dataset.deed)), DEED_IDS);
 });
 
 });
