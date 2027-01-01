@@ -10,6 +10,7 @@
     "/deeds.js",
     "/favicon.svg",
     "/og.png",
-    "/sitemap.xml"
+    "/sitemap.xml",
+    "/sw.js"
   ]
 }

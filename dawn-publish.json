@@ -4,5 +4,6 @@
     "/api/*"
   ],
   "private": [],
-  "public": {}
+  "public": {},
+  "offline": true
 }
