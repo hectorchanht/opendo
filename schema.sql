@@ -10,3 +10,4 @@ CREATE TABLE IF NOT EXISTS deeds (
   deleted_at TEXT,
   PRIMARY KEY (user_id, day, id)
 ) WITHOUT ROWID;
+-- Existing databases: ALTER TABLE deeds ADD COLUMN deleted_at TEXT; (soft delete, R3)
