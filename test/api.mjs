@@ -7,7 +7,7 @@ const sql = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8
 
 export function accounts() {
   const db = new DatabaseSync(':memory:');
-  db.exec(sql('node_modules/@dawn-studio/auth/schema.sql'));
+  db.exec(sql('test/node_modules/@dawn-studio/auth/schema.sql'));
   db.exec(sql('schema.sql'));
   const ACCOUNTS_DB = {
     prepare: (query) => ({

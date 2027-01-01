@@ -6,7 +6,7 @@
 // Bindings: ACCOUNTS_DB (D1), RESEND_API_KEY (secret). Preview and production each have their own.
 import {
   createD1Store, defineAuth, destroySession, getSession, requestIp, requestMagicLink, sessionCookie, verifyCode, verifyMagicToken,
-} from '@dawn-studio/auth';
+} from '../_vendor/dawn-auth.js';
 
 // The templates in deeds.js, checked against the page by test/site.test.mjs.
 export const DEED_IDS = ['teach', 'thank', 'listen', 'share', 'make', 'fix'];

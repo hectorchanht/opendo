@@ -1,8 +1,10 @@
 // The record API: what the account keeps, who may read and write it, and the state before it is switched on.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { MAX_DEEDS, onRequest } from '../functions/api/[[path]].js';
 import { accounts, credentials } from './api.mjs';
+import { bundle, COPY } from './vendor.mjs';
 
 const ORIGIN = 'https://opendo.test';
 const call = (api, method, path, body, { cookie = '', origin = ORIGIN } = {}) => api.handle(new Request(ORIGIN + path, {
@@ -65,4 +67,8 @@ test('sign-in: the mail carries the link and the code, each works once, and sign
   assert.equal((await call(api, 'POST', '/api/auth/verify', { token: credentials(api.mail[1]).token })).status, 200);
   await call(api, 'POST', '/api/auth/logout', {}, a);
   assert.equal((await (await call(api, 'GET', '/api/record', null, a)).json()).user, null);
+});
+
+test('the copy of @dawn-studio/auth is the pinned version, unedited', async () => {
+  assert.equal(await readFile(COPY, 'utf8'), await bundle(), 'run `npm run vendor` in test/');
 });
