@@ -34,6 +34,16 @@ test('merge: the same deed from two devices, or sent twice, is one row', async (
   assert.deepEqual((await (await call(api, 'GET', '/api/record', null, { cookie })).json()).deeds, again.deeds);
 });
 
+test('a soft-deleted deed leaves the record and a re-merge does not bring it back', async () => {
+  const api = accounts(), { cookie } = await signIn(api, 'a@example.com');
+  await call(api, 'POST', '/api/record', { deeds: [A, B] }, { cookie });
+  api.db.prepare("UPDATE deeds SET deleted_at = '2027-01-01T00:00:00Z' WHERE day = ? AND id = ?").run(A.day, A.id);
+  assert.deepEqual((await (await call(api, 'GET', '/api/record', null, { cookie })).json()).deeds, [B]);
+  const again = await (await call(api, 'POST', '/api/record', { deeds: [A] }, { cookie })).json();
+  assert.deepEqual(again.deeds, [B]);
+  assert.equal(api.db.prepare('SELECT count(*) AS n FROM deeds').get().n, 2, 'the row is kept');
+});
+
 test('a name is never stored, and bad entries are dropped', async () => {
   const api = accounts(), { cookie } = await signIn(api, 'a@example.com');
   const far = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);

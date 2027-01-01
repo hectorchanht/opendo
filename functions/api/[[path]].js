@@ -45,7 +45,16 @@ export async function onRequest({ request, env }) {
     ...(env.MAILER ? { mailer: env.MAILER } : {}), // tests only
   });
   const store = createD1Store(db);
-  const deeds = async (user) => (await db.prepare('SELECT day, id FROM deeds WHERE user_id = ? ORDER BY day, id').bind(user.id).all()).results;
+  // Soft-deleted rows stay in the table and leave the record. A database created before
+  // deleted_at existed has no column yet (see schema.sql): read it the old way until migrated.
+  const deeds = async (user) => {
+    try {
+      return (await db.prepare('SELECT day, id FROM deeds WHERE user_id = ? AND deleted_at IS NULL ORDER BY day, id').bind(user.id).all()).results;
+    } catch (e) {
+      if (!/no such column:.*deleted_at/i.test(String(e && e.message))) throw e;
+      return (await db.prepare('SELECT day, id FROM deeds WHERE user_id = ? ORDER BY day, id').bind(user.id).all()).results;
+    }
+  };
   const signedIn = (r) => json({ ok: true }, 200, sessionCookie(r.sessionToken, auth));
 
   if (route === 'GET /api/record') {
