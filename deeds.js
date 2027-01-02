@@ -90,6 +90,7 @@
   // The account owns the signed-in record. It is held in memory only, so nothing of it is left behind on a shared device.
   // `ready` is false while sign-in is not switched on, or cannot be reached: the page then works from the device alone.
   var ready = false, account = null, mailedTo = '', accountNote = '';
+  var token = ''; // from an opened sign-in link, until the visitor decides
 
   function key(d) { return d.day + ' ' + d.id; }
   // The deeds to show. Signed in: the account's, with the name from this device, and those not sent yet.
@@ -174,8 +175,9 @@
 
     document.querySelectorAll('[data-account]').forEach(function (el) { el.hidden = (el.dataset.account === 'on') !== ready; });
     $('deviceOnly').hidden = !!account;
-    $('linkForm').hidden = !!account || !!mailedTo;
-    $('codeForm').hidden = !!account || !mailedTo;
+    $('linkOpened').hidden = !!account || !token;
+    $('linkForm').hidden = !!account || !!mailedTo || !!token;
+    $('codeForm').hidden = !!account || !mailedTo || !!token;
     $('signedIn').hidden = !account;
     $('sentTo').textContent = mailedTo ? ui.sentTo(mailedTo) : '';
     $('signedInAs').textContent = account ? ui.signedInAs(account.email) : '';
@@ -296,19 +298,33 @@
     event.preventDefault();
     submit($('codeBtn'), function () { return api('auth/code', { email: mailedTo, code: $('code').value.trim() }).then(enter); }, 'signedIn');
   });
+  $('linkOpened').addEventListener('submit', function (event) {
+    event.preventDefault();
+    // A link the account refused is spent. Without an answer it is kept for another try.
+    submit($('openedBtn'), function () {
+      return api('auth/verify', { token: token }).then(function () { token = ''; }, function (err) { if (typeof err === 'string') token = ''; throw err; }).then(enter);
+    }, 'signedIn');
+  });
+  $('openedNo').addEventListener('click', function () { token = accountNote = ''; render(); $('email').focus(); });
   $('otherEmail').addEventListener('click', function () { mailedTo = accountNote = ''; render(); $('email').focus(); });
   $('signOut').addEventListener('click', function () {
+    token = '';
     submit(this, function () { return api('auth/logout', {}).then(function () { account = null; }); }, 'signedOut');
   });
 
-  // The emailed link opens this page with a one-time token: out of the address bar first, then used.
-  var here = new URL(location.href), token = here.searchParams.get('token');
+  // The emailed link opens this page with a one-time token: out of the address bar first. It is used only after a press,
+  // because anyone can send their own link to someone else, and signing in moves this device's record to that account.
+  var here = new URL(location.href);
+  token = here.searchParams.get('token') || '';
   here.searchParams.delete('token');
   load();
   history.replaceState({ deed: id }, '', here); // Back to a plain URL returns to the deed it showed
   render();
-  if (!token) return quietly(pull); // no answer: the page works from the device
-  tell(function () { return api('auth/verify', { token: token }).then(enter); }, 'signedIn').then(function () {
-    return enqueue(pull).catch(function () {});
-  }).then(function () { render(); $('account').scrollIntoView(); });
+  quietly(function () {
+    return pull().catch(function () {}).then(function () { // no answer: the page works from the device
+      if (!token || !ready) return;
+      $('account').scrollIntoView();
+      if (!account) $('openedBtn').focus({ preventScroll: true });
+    });
+  });
 })();

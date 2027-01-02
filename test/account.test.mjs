@@ -28,7 +28,8 @@ async function open(t) {
   };
   const signOut = async (page) => { await page.click('#signOut'); await page.locator('#linkForm').waitFor(); };
   const rows = () => api.db.prepare('SELECT u.email, d.day, d.id FROM deeds d JOIN users u ON u.id = d.user_id ORDER BY 1, 2, 3').all().map((r) => `${r.email[0]} ${r.day} ${r.id}`);
-  return { device, askForCode, signIn, signOut, rows };
+  const sessions = () => api.db.prepare('SELECT count(*) AS n FROM sessions').get().n;
+  return { device, askForCode, signIn, signOut, rows, sessions };
 }
 
 describe('account', { concurrency: 3, skip: !!process.env.BASE_URL }, () => {
@@ -77,15 +78,64 @@ test('the merge happens once, and the next person on the same device does not ge
   assert.deepEqual(await lit(page), ['teach'], "b sees only this device's undated count");
 });
 
-test('the emailed link signs in once, and its token leaves the address bar', async (t) => {
+test('the emailed link signs in once, after a press, and its token leaves the address bar', async (t) => {
   const { device, askForCode } = await open(t);
   const { token } = await askForCode(await device(), 'a@example.com');
   for (const says of [/^Signed in/, /expired or was used/]) {
     const opened = await device(`/?token=${token}`);
+    await opened.click('#openedBtn');
     await settled(opened);
     assert.match(await note(opened), says);
     assert.equal(new URL(opened.url()).search, '');
+    assert.equal(await opened.locator('#linkOpened').isVisible(), false);
   }
+});
+
+// Anyone can send their own sign-in link to someone else. Opening it must not hand them the record.
+test('an opened link moves nothing until the visitor presses, and "Not now" keeps the record here', async (t) => {
+  const { device, askForCode, rows, sessions } = await open(t);
+  const { token } = await askForCode(await device(), 'stranger@example.com');
+  const log = JSON.stringify([{ day: '2026-12-30', id: 'fix', who: 'the tap' }]);
+  const page = await device(`/?token=${token}`, { store: { 'opendo-log': log } });
+  const untouched = async () => {
+    assert.deepEqual(rows(), []);
+    assert.equal(sessions(), 0);
+    assert.equal(await page.evaluate(() => localStorage.getItem('opendo-log')), log);
+  };
+  await page.waitForLoadState('networkidle');
+  await untouched();
+  assert.equal(await page.locator('#linkForm').isVisible(), false, 'one choice at a time');
+  await page.click('#openedNo');
+  await page.locator('#linkForm').waitFor();
+  assert.equal(await page.locator('#linkOpened').isVisible(), false);
+  await untouched();
+});
+
+test('a link for another account does not replace the one signed in here', async (t) => {
+  const { device, askForCode, signIn, rows } = await open(t);
+  const { token } = await askForCode(await device(), 'b@example.com');
+  const page = await device();
+  await page.click('#deedBtn');
+  await signIn(page, 'a@example.com');
+  const before = rows();
+  await page.goto(new URL(`/?token=${token}`, page.url()).href);
+  await page.waitForLoadState('networkidle');
+  assert.match(await page.locator('#signedInAs').innerText(), /a@example\.com/);
+  assert.equal(await page.locator('#linkOpened').isVisible(), false);
+  assert.deepEqual(rows(), before);
+});
+
+test('no answer to the press: the link is kept for another try', async (t) => {
+  const { device, askForCode } = await open(t);
+  const { token } = await askForCode(await device(), 'a@example.com');
+  const page = await device(`/?token=${token}`);
+  await page.route('**/api/auth/verify', (r) => r.abort());
+  await page.click('#openedBtn');
+  await settled(page);
+  assert.match(await note(page), /could not reach/);
+  await page.unroute('**/api/auth/verify');
+  await page.click('#openedBtn');
+  await page.locator('#signOut').waitFor();
 });
 
 test('signed out: recording sends nothing, and a wrong code says so', async (t) => {
@@ -124,9 +174,9 @@ test('an account that cannot be reached: the deed is kept on the device and sent
 
 test('the sign-in box: fits 320 px, 44 px targets, all in 繁中; a waiting button is off and spins', async (t) => {
   const { device } = await open(t);
-  const page = await device('/?lang=zh');
+  const page = await device('/?lang=zh'), first = page;
   await page.route('**/api/auth/link', async (r) => { await new Promise((ok) => setTimeout(ok, 800)); await r.continue(); });
-  const check = async () => {
+  const check = async (page = first) => {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 320);
     assert.deepEqual(await page.$$eval('main button, main input', (els) => els.filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).map((e) => e.id)), []);
     const lines = (await page.locator('main').innerText()).split('\n').filter((l) => l.trim());
@@ -142,6 +192,9 @@ test('the sign-in box: fits 320 px, 44 px targets, all in 繁中; a waiting butt
   assert.deepEqual(await button.evaluate((e) => [getComputedStyle(e, '::before').animationName, e.offsetWidth]), ['spin', width]);
   await page.locator('#codeForm').waitFor();
   await check();
+  const opened = await device('/?lang=zh&token=x');
+  await opened.locator('#linkOpened').waitFor();
+  await check(opened);
 });
 
 });

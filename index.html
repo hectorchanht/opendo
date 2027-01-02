@@ -77,6 +77,8 @@ footer.dawn-footer[data-dawn-chrome]{margin-top:48px;padding-top:26px;padding-bo
 <section id="account" data-account="on" hidden>
 <form id="linkForm"><h3 data-zh="在每部裝置保留記錄">Keep your record on every device</h3><p data-zh="以電郵登入，此裝置的記錄會加入你的帳戶。帳戶只儲存日期及行動種類，你輸入的名字只留在此裝置。">Sign in with your email, and the deeds on this device join your account. Only the day and the kind of deed are kept there. The names you type stay on this device.</p>
 <label for="email" data-zh="電郵地址">Email address</label><input id="email" type="email" autocomplete="email" maxlength="254" required><button class="btn" id="linkBtn" data-zh="寄出登入驗證碼">Email me a sign-in code</button></form>
+<form id="linkOpened" hidden><h3 data-zh="完成登入">Finish signing in</h3><p data-zh="此連結會為你登入，並將此裝置的記錄加入該帳戶。若電郵不是你索取的，請勿繼續。">This link signs you in, and the deeds on this device join that account. Go on only if you asked for this email.</p>
+<button class="btn" id="openedBtn" data-zh="登入">Sign in</button><button class="btn" id="openedNo" type="button" data-zh="暫不登入">Not now</button></form>
 <form id="codeForm" hidden><h3 data-zh="查看你的電郵">Check your email</h3><p id="sentTo"></p>
 <label for="code" data-zh="6 位數字驗證碼">6-digit code</label><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required><button class="btn" id="codeBtn" data-zh="登入">Sign in</button><button class="btn" id="otherEmail" type="button" data-zh="改用其他電郵">Use another email</button></form>
 <div id="signedIn" hidden><h3 data-zh="你的帳戶">Your account</h3><p id="signedInAs"></p><button class="btn" id="signOut" type="button" data-zh="登出">Sign out</button></div>

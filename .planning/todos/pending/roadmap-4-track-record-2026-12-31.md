@@ -8,3 +8,4 @@ Done when: a deed recorded on one device shows as a lit point on a second device
 State 2027-01-01: the code is live and off. The page shows sign-in by itself once `ACCOUNTS_DB` and `RESEND_API_KEY` are bound to the Pages project (GET /api/record answers `ready: true`), and STATUS and ROADMAP change with it.
 Decided: `opendo-deeds` stays on the device, because a count without days cannot be merged twice safely. The record's owner is OpenDo's own D1.
 Left: bind the two (board ticket vm-opendo-accounts-provision-2027-01-01), then check two devices on the live site. After that, a way for other Dawn products to read the record, and an owner for the Knowledge Map.
+Fixed 2027-01-01, before the switch-on: an opened sign-in link asks first ("Finish signing in", Sign in / Not now). It used to sign the visitor in at once and move this device's record to whoever sent the link.
