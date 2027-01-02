@@ -181,6 +181,71 @@ test('320 px: nothing overflows sideways and every control is a 44 px target', a
   }
 });
 
+test('a page left open past midnight: the first press moves to the new day and records nothing', async (t) => {
+  const page = await visit(t, '/', { now: '2026-12-30T12:00:00' }); // noon: Node and Chrome can disagree on a zone's offset
+  await page.click('[data-deed="thank"]');
+  await page.fill('#deedWho', 'Ada');
+  await page.clock.setFixedTime(new Date('2026-12-31T12:00:00'));
+  await page.click('#deedBtn');
+  assert.deepEqual(await log(page), []);
+  assert.equal(await page.inputValue('#deedWho'), '', "yesterday's name is not carried over");
+  await page.click('#deedBtn');
+  assert.deepEqual((await log(page)).map((d) => d.day), ['2026-12-31']);
+});
+
+test('a deed recorded in another tab is not recorded twice', async (t) => {
+  const page = await visit(t), other = await page.context().newPage();
+  await other.goto(base + '/');
+  await other.click('#deedBtn');
+  await page.locator('#deedBtn:disabled').waitFor();
+  assert.match(await page.count(), /^1 deed /);
+  assert.equal((await log(page)).length, 1);
+});
+
+// The names of the analytics events that leave the page. fetch instead of a beacon, so the body can be read.
+async function events(t, { store, init } = {}) {
+  const page = await visit(t, '/', { store, init: init || (() => { navigator.sendBeacon = undefined; }) });
+  const names = [];
+  page.on('request', (r) => { if (/posthog\.com/.test(r.url())) names.push(...JSON.parse(r.postData()).batch.map((e) => e.event)); });
+  const flush = async () => { await page.evaluate(() => window.DA.flush()); await page.waitForTimeout(300); return names; };
+  return { page, flush };
+}
+
+test('analytics: opted out or Do Not Track sends nothing and keeps no id', async (t) => {
+  const control = await events(t);
+  await control.page.click('#deedBtn');
+  assert.ok((await control.flush()).includes('deed_record'), 'a visitor who did not object is counted');
+  const refusals = {
+    'opted out': { store: { 'dawn-analytics-off': '1' } },
+    'Do Not Track': { init: () => { navigator.sendBeacon = undefined; Object.defineProperty(navigator, 'doNotTrack', { value: '1' }); } },
+  };
+  for (const [why, options] of Object.entries(refusals)) {
+    const { page, flush } = await events(t, options);
+    await page.click('#deedBtn');
+    assert.deepEqual(await flush(), [], why);
+    assert.equal(await page.evaluate(() => localStorage.getItem('dawn-anon-id')), null, why);
+  }
+});
+
+test('analytics: opting out on an open page stops it at once, and after a reload', async (t) => {
+  const { page, flush } = await events(t);
+  await page.evaluate(() => window.DA.setOptOut(true));
+  const before = [...await flush()];
+  assert.equal(before.at(-1), 'analytics_optout');
+  await page.click('#deedBtn');
+  await flush();
+  await page.reload();
+  assert.deepEqual(await flush(), before);
+  assert.equal(await page.evaluate(() => localStorage.getItem('dawn-anon-id')), null);
+});
+
+// Known bug: .planning/todos/pending/drift-analytics-module-stale-2026-12-29.md. Remove `todo` when it is fixed.
+test('analytics: leaving the page sends session_end', { todo: 'endSession() turns sending off before it flushes' }, async (t) => {
+  const { page, flush } = await events(t);
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  assert.ok((await flush()).includes('session_end'));
+});
+
 test('sitemap lists the home page', async () => {
   const res = await fetch(base + '/sitemap.xml');
   assert.equal(res.status, 200);

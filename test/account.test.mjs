@@ -156,6 +156,18 @@ test('signed out: recording sends nothing, and a wrong code says so', async (t) 
   assert.deepEqual(rows(), []);
 });
 
+test('a record longer than one request is sent in parts, all of it', async (t) => {
+  const { device, signIn, rows } = await open(t);
+  const ids = ['teach', 'thank', 'listen', 'share', 'make', 'fix'];
+  const log = Array.from({ length: 606 }, (_, i) => ({ day: new Date(Date.UTC(2026, 0, 1 + Math.floor(i / 6))).toISOString().slice(0, 10), id: ids[i % 6], who: '' }));
+  const page = await device('/', { store: { 'opendo-log': JSON.stringify(log) } });
+  await signIn(page, 'a@example.com');
+  await sent(page);
+  assert.equal(rows().length, 606);
+  assert.match(await page.count(), /^606 deeds on your account/);
+  assert.deepEqual(page.errors, []);
+});
+
 test('an account that cannot be reached: the deed is kept on the device and sent next time', async (t) => {
   const { device, signIn, rows } = await open(t);
   const page = await device();
